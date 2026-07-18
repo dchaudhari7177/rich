@@ -56,6 +56,45 @@ if sys.platform == "win32":
                 "GetConsoleCursorInfo": GetConsoleCursorInfo,
             }
 
+    class StubStream:
+        """A stream with a controllable fileno.
+
+        The real ``sys.stdout``/``sys.stderr`` are unreliable here: under pytest's
+        default fd capture their ``fileno()`` is a temporary file, not 1 or 2.
+        """
+
+        def __init__(self, fileno):
+            self._fileno = fileno
+
+        def fileno(self):
+            if self._fileno is None:
+                raise OSError("stream has no fileno")
+            return self._fileno
+
+        def write(self, text):
+            pass
+
+        def flush(self):
+            pass
+
+    @pytest.mark.parametrize(
+        "fileno,expected_handle",
+        [
+            (1, _win32_console.STDOUT),
+            (2, _win32_console.STDERR),
+            # An unidentifiable stream keeps the historical stdout behaviour.
+            (None, _win32_console.STDOUT),
+        ],
+    )
+    def test_legacy_term_uses_handle_matching_stream(
+        win32_console_getters, fileno, expected_handle
+    ):
+        """The handle must follow the stream, so Console(stderr=True) renders to stderr."""
+        with mock.patch.object(_win32_console, "GetStdHandle") as GetStdHandle:
+            LegacyWindowsTerm(StubStream(fileno))
+
+        GetStdHandle.assert_called_once_with(expected_handle)
+
     def test_cursor_position(win32_console_getters):
         term = LegacyWindowsTerm(sys.stdout)
         assert term.cursor_position == WindowsCoordinates(row=CURSOR_Y, col=CURSOR_X)

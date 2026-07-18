@@ -17,10 +17,12 @@ import time
 from ctypes import Structure, byref, wintypes
 from typing import IO, NamedTuple, Type, cast
 
+from rich._fileno import get_fileno
 from rich.color import ColorSystem
 from rich.style import Style
 
 STDOUT = -11
+STDERR = -12
 ENABLE_VIRTUAL_TERMINAL_PROCESSING = 4
 
 COORD = wintypes._COORD
@@ -360,7 +362,9 @@ class LegacyWindowsTerm:
     ]
 
     def __init__(self, file: "IO[str]") -> None:
-        handle = GetStdHandle(STDOUT)
+        # Match the handle to the stream being written to, so a Console created with
+        # `stderr=True` doesn't render through the stdout screen buffer.
+        handle = GetStdHandle(STDERR if get_fileno(file) == 2 else STDOUT)
         self._handle = handle
         default_text = GetConsoleScreenBufferInfo(handle).wAttributes
         self._default_text = default_text
