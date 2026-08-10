@@ -4,6 +4,7 @@ from typing import List
 
 import pytest
 
+from rich.cells import cell_len
 from rich.console import Console, Group
 from rich.measure import Measurement
 from rich.style import Style
@@ -1127,3 +1128,61 @@ def test_soft_wrap_styled() -> None:
     # Background is reset before \n
     expected = "\x1b[34;47msoft wrap is on\x1b[0m\nNext line\n"
     assert output == expected
+
+
+NBSP = " "
+
+
+def test_wrap_does_not_break_at_no_break_space():
+    r"""Regression test covering https://github.com/Textualize/rich/issues/4196.
+
+    U+00A0 is whitespace to ``\s``, so ``re_word`` made it a break opportunity, which
+    is the one thing a NO-BREAK SPACE exists to prevent. The reported case is a kaomoji
+    whose internal spaces are NBSP, positioned so it straddles a line end: ``(``
+    measured one cell with its NBSP counted as trailing whitespace, so it stayed on the
+    full line and the rest of the face moved to the next one.
+    """
+    kaomoji = f"({NBSP}´・ω・`{NBSP})"
+    text = Text(f"{'x' * 10} {kaomoji} tail")
+    lines = text.wrap(Console(), 14)
+
+    assert lines._lines == [
+        Text("x" * 10 + " "),
+        Text(f"{kaomoji} "),
+        Text("tail"),
+    ]
+
+
+def test_wrap_moves_a_no_break_space_run_to_the_next_line_whole():
+    """Too wide for what is left of the line, but it fits a fresh one, so it moves intact."""
+    text = Text(f"xx yy{NBSP}zz")
+    lines = text.wrap(Console(), 6)
+
+    assert lines._lines == [
+        Text("xx "),
+        Text(f"yy{NBSP}zz"),
+    ]
+
+
+def test_wrap_counts_a_trailing_no_break_space_in_the_word_width():
+    """``str.rstrip()`` strips the NBSP too, measuring such a word one cell short.
+
+    ``aa`` followed by NBSP is 3 cells, not the 2 that ``rstrip()`` reports. Measured
+    as 2 it is judged to fit the 2 cells left after ``bbb `` on a width-6 line, and the
+    line comes out 8 cells wide.
+    """
+    text = Text(f"bbb aa{NBSP} cc")
+    lines = text.wrap(Console(), 6)
+
+    assert [cell_len(line.plain) for line in lines._lines] == [4, 6]
+
+
+def test_wrap_folds_a_no_break_run_too_wide_for_any_line():
+    """A run wider than the line has to break somewhere - NBSP does not make it unfoldable."""
+    text = Text(f"aaa{NBSP}bbb")
+    lines = text.wrap(Console(), 4)
+
+    assert lines._lines == [
+        Text(f"aaa{NBSP}"),
+        Text("bbb"),
+    ]

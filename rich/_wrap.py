@@ -6,7 +6,13 @@ from typing import Iterable
 from ._loop import loop_last
 from .cells import cell_len, chop_cells
 
-re_word = re.compile(r"\s*\S+\s*")
+# U+00A0 NO-BREAK SPACE is whitespace to `\s`, but a break there is exactly what it
+# exists to prevent. So a separator is whitespace *other than* NBSP, and a word is a
+# run of non-whitespace or NBSP. The two branches are mutually exclusive, so the
+# alternation cannot backtrack.
+re_word = re.compile(r"[^\S\xa0]*(?:\S|\xa0)+[^\S\xa0]*")
+# str.rstrip() would take the NBSP too, measuring a word that ends in one a cell short.
+re_trailing_separator = re.compile(r"[^\S\xa0]+$")
 
 
 def words(text: str) -> Iterable[tuple[int, int, str]]:
@@ -42,7 +48,7 @@ def divide_line(text: str, width: int, fold: bool = True) -> list[int]:
     _cell_len = cell_len
 
     for start, _end, word in words(text):
-        word_length = _cell_len(word.rstrip())
+        word_length = _cell_len(re_trailing_separator.sub("", word))
         remaining_space = width - cell_offset
         word_fits_remaining_space = remaining_space >= word_length
 
