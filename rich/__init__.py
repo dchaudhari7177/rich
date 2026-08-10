@@ -15,8 +15,11 @@ _console: Optional["Console"] = None
 
 try:
     _IMPORT_CWD = os.path.abspath(os.getcwd())
-except FileNotFoundError:
-    # Can happen if the cwd has been deleted
+except OSError:
+    # The cwd may be unreadable rather than merely deleted: macOS raises
+    # PermissionError for a directory the responsible app lacks access to
+    # (e.g. a Dropbox File Provider path under VS Code). Importing Rich must
+    # not be what fails, so any OSError falls back to the same empty value.
     _IMPORT_CWD = ""
 
 
